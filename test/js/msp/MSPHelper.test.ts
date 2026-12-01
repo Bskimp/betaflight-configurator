@@ -307,6 +307,31 @@ describe("MspHelper", () => {
         });
     });
 
+    describe("sendServoMixRules", () => {
+        const reply = (unsupported: number) => ({
+            command: MSPCodes.MSP_SET_SERVO_MIX_RULE,
+            data: new MspDataView(new ArrayBuffer(0)),
+            length: 0,
+            crcError: false,
+            unsupported,
+        });
+
+        afterEach(() => {
+            vi.restoreAllMocks();
+        });
+
+        it("stops at the first rule the flight controller rejects", async () => {
+            const promise = vi
+                .spyOn(MSP, "promise")
+                .mockResolvedValueOnce(reply(0))
+                .mockResolvedValueOnce(reply(1))
+                .mockResolvedValue(reply(0));
+
+            await expect(mspHelper.sendServoMixRules()).rejects.toThrow("rule 2");
+            expect(promise).toHaveBeenCalledTimes(2);
+        });
+    });
+
     describe("simplified filter calculate replies", () => {
         // Reply layout: U8 mode, U8 multiplier, U16 lpf1, U16 lpf2, U16 dyn min, U16 dyn max, 2x U32 reserved.
         function calculateReply(code: number, mode: number, multiplier: number, cutoffs: number[]) {
