@@ -1378,14 +1378,15 @@ const DECODERS: Partial<Record<number, Decoder>> = {
     [MSPCodes.MSP_SERVO_MIX_RULES](data) {
         // MAX_SERVO_RULES rules of 7 bytes: target, input, rate (int8), speed,
         // min, max, box -- the same layout as MSP_SET_SERVO_MIX_RULE.
-        // A payload that isn't a whole number of rules leaves servoRules
-        // empty and clears servoRulesParseOk, so the Servos tab won't
-        // overwrite the FC's rules with a list it couldn't read.
+        // A payload that isn't a whole number of rules, or has more rules than
+        // a save can send, leaves servoRules empty and clears servoRulesParseOk,
+        // so the Servos tab won't overwrite the FC's rules with a list it
+        // couldn't read.
         const fcStore = useFlightControllerStore();
         fcStore.servoRules = [];
-        fcStore.servoRulesParseOk = data.byteLength % 7 === 0;
+        fcStore.servoRulesParseOk = data.byteLength % 7 === 0 && data.byteLength <= MAX_SERVO_RULES * 7;
         if (!fcStore.servoRulesParseOk) {
-            console.warn(`MSP_SERVO_MIX_RULES: unexpected data length ${data.byteLength} (not a multiple of 7)`);
+            console.warn(`MSP_SERVO_MIX_RULES: unexpected data length ${data.byteLength}`);
             return;
         }
         for (let i = 0; i < data.byteLength; i += 7) {

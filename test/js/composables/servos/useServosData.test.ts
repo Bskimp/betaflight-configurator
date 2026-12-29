@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent } from "vue";
 import { mount } from "@vue/test-utils";
-import MSP from "../../../../src/js/msp";
+import { createPinia, setActivePinia } from "pinia";
+import MSP, { type MspResponse } from "../../../../src/js/msp";
 import MSPCodes from "../../../../src/js/msp/MSPCodes";
 import * as timers from "../../../../src/js/timers";
+import { useFlightControllerStore } from "../../../../src/stores/fc";
 import { useServosData } from "../../../../src/composables/servos/useServosData";
 
 vi.mock("../../../../src/js/msp", () => ({ default: { promise: vi.fn(), send_message: vi.fn() } }));
@@ -35,6 +37,7 @@ function mountData() {
 
 describe("useServosData", () => {
     beforeEach(() => {
+        setActivePinia(createPinia());
         vi.resetAllMocks();
         vi.mocked(MSP.promise).mockResolvedValue(undefined);
     });
@@ -43,6 +46,20 @@ describe("useServosData", () => {
         await mountData().data.loadServoConfigs();
 
         expect(vi.mocked(MSP.promise).mock.calls.map(([code]) => code)).toEqual(LOAD_ORDER);
+    });
+
+    it("marks the mix rules unknown when the FC answers the request with an error", async () => {
+        const fcStore = useFlightControllerStore();
+        fcStore.servoRules = [{ target: 3, input: 0, rate: 100, speed: 0, min: 0, max: 100, box: 0 }];
+        fcStore.servoRulesParseOk = true;
+        vi.mocked(MSP.promise).mockImplementation(async (code) =>
+            code === MSPCodes.MSP_SERVO_MIX_RULES ? ({ unsupported: 1 } as MspResponse) : undefined,
+        );
+
+        await mountData().data.loadServoConfigs();
+
+        expect(fcStore.servoRules).toEqual([]);
+        expect(fcStore.servoRulesParseOk).toBe(false);
     });
 
     it("stops at the first failed request", async () => {

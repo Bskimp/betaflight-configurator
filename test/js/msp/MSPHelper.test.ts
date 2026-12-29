@@ -76,6 +76,15 @@ describe("MspHelper", () => {
             expect(fcStore.servoRules).toEqual([]);
             expect(fcStore.servoRulesParseOk).toBe(false);
         });
+        it("flags an MSP_SERVO_MIX_RULES payload with more rules than a save can send", () => {
+            mspHelper.process_data(servoMixFrame(new Array(16 * 7).fill(0)));
+            expect(fcStore.servoRules).toHaveLength(16);
+            expect(fcStore.servoRulesParseOk).toBe(true);
+
+            mspHelper.process_data(servoMixFrame(new Array(17 * 7).fill(0)));
+            expect(fcStore.servoRules).toEqual([]);
+            expect(fcStore.servoRulesParseOk).toBe(false);
+        });
         it("refuses to process data with crc-error", () => {
             let callbackCalled = false;
 
