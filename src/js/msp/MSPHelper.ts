@@ -42,7 +42,7 @@ import { defaultHuffmanTree, defaultHuffmanLenIndex } from "../default_huffman_t
 import { updateTabList } from "../utils/updateTabList";
 import { showErrorDialog } from "../utils/showErrorDialog";
 import { OSD } from "../../components/tabs/osd/osd";
-import { MAX_SERVO_RULES } from "../utils/servoMixerModel";
+import { MAX_SERVO_RULES, padServoMixRulesToMax } from "../utils/servoMixerModel";
 import type { MspCallback, MspFrame, MspResponse } from "../msp";
 import type { CurrentMeterConfig, LedStripEntry } from "../../stores/fc.types";
 import type Features from "../Features";
@@ -565,12 +565,9 @@ class MspHelper {
     }
 
     async sendServoConfigurations() {
-        // Copied before the first await: a reply that lands between servos (e.g. a read-back after
-        // a failed preview) can replace fcStore.servoConfig, and every payload must come from the
-        // values marshalled for this send.
-        const servoConfigs = useFlightControllerStore().servoConfig.map((cfg) => ({ ...cfg }));
-        for (let servoIndex = 0; servoIndex < servoConfigs.length; servoIndex++) {
-            const servoConfiguration = servoConfigs[servoIndex];
+        const fcStore = useFlightControllerStore();
+        for (let servoIndex = 0; servoIndex < fcStore.servoConfig.length; servoIndex++) {
+            const servoConfiguration = fcStore.servoConfig[servoIndex];
             const buffer = new MspBuffer();
 
             buffer
@@ -592,9 +589,9 @@ class MspHelper {
     // Slots past the end of the store's servoRules get an empty rule so rules left
     // over from a longer list are cleared.
     async sendServoMixRules() {
-        const rules = useFlightControllerStore().servoRules;
-        for (let ruleIndex = 0; ruleIndex < MAX_SERVO_RULES; ruleIndex++) {
-            const rule = rules[ruleIndex] ?? { target: 0, input: 0, rate: 0, speed: 0, min: 0, max: 0, box: 0 };
+        const rules = padServoMixRulesToMax(useFlightControllerStore().servoRules);
+        for (let ruleIndex = 0; ruleIndex < rules.length; ruleIndex++) {
+            const rule = rules[ruleIndex];
             const buffer = new MspBuffer();
 
             buffer

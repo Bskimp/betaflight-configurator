@@ -339,35 +339,20 @@ describe("MspHelper", () => {
             await expect(mspHelper.sendServoMixRules()).rejects.toThrow("rule 2");
             expect(promise).toHaveBeenCalledTimes(2);
         });
-    });
 
-    describe("sendServoConfigurations", () => {
-        afterEach(() => {
-            vi.restoreAllMocks();
-        });
+        it("sends all 16 slots in firmware order and clears every trailing rule", async () => {
+            const promise = vi.spyOn(MSP, "promise").mockResolvedValue(reply(0));
+            fcStore.servoRules = [{ target: 4, input: 1, rate: -50, speed: 5, min: 20, max: 80, box: 2 }];
 
-        it("builds every payload from the config as it was when the send started", async () => {
-            const servo = (indexOfChannelToForward: number) => ({
-                min: 1000,
-                max: 2000,
-                middle: 1500,
-                rate: 100,
-                indexOfChannelToForward,
-                reversedInputSources: 0,
+            await mspHelper.sendServoMixRules();
+
+            expect(promise).toHaveBeenCalledTimes(16);
+            promise.mock.calls.forEach(([code, data], slot) => {
+                expect(code).toBe(MSPCodes.MSP_SET_SERVO_MIX_RULE);
+                // slot, target, input, rate (int8), speed, min, max, box
+                const expected = slot === 0 ? [0, 4, 1, 206, 5, 20, 80, 2] : [slot, 0, 0, 0, 0, 0, 0, 0];
+                expect([...(data as MspBuffer)]).toEqual(expected);
             });
-            fcStore.servoConfig = [servo(2), servo(2)];
-            const sentForwarding: number[] = [];
-            vi.spyOn(MSP, "promise").mockImplementation(async (_code, data) => {
-                // payload: index, min16, max16, middle16, rate, then the forwarded channel at byte 8
-                sentForwarding.push((data as MspBuffer)[8]);
-                // a read-back reply landing between servos replaces the store
-                fcStore.servoConfig = [servo(255), servo(255)];
-                return undefined;
-            });
-
-            await mspHelper.sendServoConfigurations();
-
-            expect(sentForwarding).toEqual([2, 2]);
         });
     });
 

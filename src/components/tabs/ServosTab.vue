@@ -81,7 +81,10 @@
                                         class="size-4"
                                         :checked="servoConfigs[row.target].indexOfChannelToForward === ch - 1"
                                         :aria-label="
-                                            $t('servosForwardChannel', { channel: ch, servo: rowAccessibleName(row) })
+                                            $t('servosForwardChannel', {
+                                                channel: ch,
+                                                servo: row.slot == null ? row.label : row.slot + 1,
+                                            })
                                         "
                                         @change="setChannelForward(row.target, ch - 1, $event)"
                                     />
@@ -124,36 +127,38 @@
                          the built-in set is shown read-only. -->
                     <div v-if="builtinRules" class="mb-3">
                         <p class="text-xs text-muted mb-1">{{ $t("servosMixerBuiltinHint") }}</p>
-                        <div
-                            class="grid items-center gap-x-2 gap-y-1 min-w-0 text-sm"
-                            style="grid-template-columns: 2rem 9rem 10rem repeat(4, minmax(4rem, 1fr))"
-                        >
-                            <div class="text-center text-xs font-bold py-1">#</div>
-                            <div class="text-center text-xs font-bold py-1">{{ $t("servosMixerOutput") }}</div>
-                            <div class="text-center text-xs font-bold py-1">{{ $t("servosMixerInput") }}</div>
-                            <div class="text-center text-xs font-bold py-1">{{ $t("servosMixerRate") }}</div>
-                            <div class="text-center text-xs font-bold py-1">{{ $t("servosMixerSpeed") }}</div>
-                            <div class="text-center text-xs font-bold py-1">{{ $t("servosMixerMin") }}</div>
-                            <div class="text-center text-xs font-bold py-1">{{ $t("servosMixerMax") }}</div>
-                            <template v-for="(rule, idx) in builtinRules" :key="'builtin' + idx">
-                                <div class="text-center text-muted py-1">{{ idx + 1 }}</div>
-                                <div class="truncate">{{ servoOutputLabel(rule.target, mixerMode) }}</div>
-                                <div class="truncate">{{ SERVO_MIX_INPUT_LABELS[rule.input] }}</div>
-                                <div class="text-center">{{ rule.rate }}</div>
-                                <div class="text-center">{{ rule.speed }}</div>
-                                <div class="text-center">{{ rule.min }}</div>
-                                <div class="text-center">{{ rule.max }}</div>
-                            </template>
+                        <div class="overflow-x-auto">
+                            <div
+                                class="grid items-center gap-x-2 gap-y-1 min-w-0 text-sm"
+                                style="grid-template-columns: 2rem 9rem 10rem repeat(4, minmax(4rem, 1fr))"
+                            >
+                                <div class="text-center text-xs font-bold py-1">#</div>
+                                <div class="text-center text-xs font-bold py-1">{{ $t("servosMixerOutput") }}</div>
+                                <div class="text-center text-xs font-bold py-1">{{ $t("servosMixerInput") }}</div>
+                                <div class="text-center text-xs font-bold py-1">{{ $t("servosMixerRate") }}</div>
+                                <div class="flex items-center justify-center gap-1 text-xs font-bold py-1">
+                                    {{ $t("servosMixerSpeed") }}
+                                    <HelpIcon :text="$t('servosMixerSpeedHelp')" />
+                                </div>
+                                <div class="text-center text-xs font-bold py-1">{{ $t("servosMixerMin") }}</div>
+                                <div class="text-center text-xs font-bold py-1">{{ $t("servosMixerMax") }}</div>
+                                <template v-for="(rule, idx) in builtinRules" :key="'builtin' + idx">
+                                    <div class="text-center text-muted py-1">{{ idx + 1 }}</div>
+                                    <div class="truncate">{{ servoOutputLabel(rule.target) }}</div>
+                                    <div class="truncate">{{ SERVO_MIX_INPUT_LABELS[rule.input] }}</div>
+                                    <div class="text-center">{{ rule.rate }}</div>
+                                    <div class="text-center">{{ rule.speed }}</div>
+                                    <div class="text-center">{{ rule.min }}</div>
+                                    <div class="text-center">{{ rule.max }}</div>
+                                </template>
+                            </div>
                         </div>
                     </div>
 
                     <template v-if="editsCustomRules">
-                        <div
-                            v-if="mixerLoadFailed"
-                            class="text-xs rounded p-2 mb-2 bg-red-500/10 text-red-400 border border-red-500/30"
-                        >
-                            {{ $t("servosMixerLoadFailed") }}
-                        </div>
+                        <UiBox v-if="mixerLoadFailed" type="error" highlight>
+                            <p>{{ $t("servosMixerLoadFailed") }}</p>
+                        </UiBox>
 
                         <div class="overflow-x-auto">
                             <div
@@ -169,11 +174,15 @@
                                 <div class="text-center text-xs font-bold py-1">{{ $t("servosMixerOutput") }}</div>
                                 <div class="text-center text-xs font-bold py-1">{{ $t("servosMixerInput") }}</div>
                                 <div class="text-center text-xs font-bold py-1">{{ $t("servosMixerRate") }}</div>
-                                <div class="text-center text-xs font-bold py-1">{{ $t("servosMixerSpeed") }}</div>
+                                <div class="flex items-center justify-center gap-1 text-xs font-bold py-1">
+                                    {{ $t("servosMixerSpeed") }}
+                                    <HelpIcon :text="$t('servosMixerSpeedHelp')" />
+                                </div>
                                 <div class="text-center text-xs font-bold py-1">{{ $t("servosMixerMin") }}</div>
                                 <div class="text-center text-xs font-bold py-1">{{ $t("servosMixerMax") }}</div>
-                                <div class="text-center text-xs font-bold py-1" :title="$t('servosMixerBoxHelp')">
+                                <div class="flex items-center justify-center gap-1 text-xs font-bold py-1">
                                     {{ $t("servosMixerBox") }}
+                                    <HelpIcon :text="$t('servosMixerBoxHelp')" />
                                 </div>
                                 <div></div>
 
@@ -350,6 +359,7 @@
 import { ref, reactive, computed, onMounted, nextTick } from "vue";
 import BaseTab from "./BaseTab.vue";
 import WikiButton from "@/components/elements/WikiButton.vue";
+import HelpIcon from "@/components/elements/HelpIcon.vue";
 import UiBox from "@/components/elements/UiBox.vue";
 import { useTranslation } from "i18next-vue";
 import { useFlightControllerStore } from "@/stores/fc";
@@ -359,6 +369,7 @@ import { useServosData } from "@/composables/servos/useServosData";
 import { useServosSave } from "@/composables/servos/useServosSave";
 import { clamp } from "@/js/utils/common";
 import {
+    SERVO_NAMES,
     SERVO_MIX_INPUT_LABELS,
     SERVO_MIX_BOX_NAMES,
     SERVO_MIX_INPUT_STABILIZED_THROTTLE,
@@ -372,7 +383,7 @@ import {
     servoMixRulesToSave,
     makeServoMixRule,
     pwmSlotToServoIndex,
-    servoMixOutputEnumName,
+    servoLayoutOptions,
     servoOutputItems,
     servoTargetToSlot,
     usesCustomServoRules,
@@ -411,7 +422,7 @@ const {
 const totalChannels = computed(() => fcStore.rc?.active_channels || 8);
 const auxChannelCount = computed(() => Math.max(0, totalChannels.value - 4));
 const configHasChanged = computed(() => originalConfigs.value !== JSON.stringify(servoConfigs));
-const mixerMode = computed(() => fcStore.mixerConfig?.mixer ?? null);
+const mixerMode = computed(() => fcStore.mixerConfig.mixer);
 
 // Rate options: 100% down to -100%, as {value, label} for USelect
 const rateOptions = computed(() => {
@@ -422,32 +433,19 @@ const rateOptions = computed(() => {
     return opts;
 });
 
-function forwardedServos(configs: Array<{ indexOfChannelToForward?: number }>) {
-    return configs
-        .map((cfg, i) => (cfg.indexOfChannelToForward == null || cfg.indexOfChannelToForward === 255 ? -1 : i))
-        .filter((i) => i >= 0);
-}
+// Use the FC configuration so unsaved forwarding edits do not reorder the rows.
+const layoutOptions = computed(() => servoLayoutOptions(fcStore));
+const outputItems = computed(() => servoOutputItems(mixerMode.value, layoutOptions.value));
 
-function servoTiltEnabled() {
-    return fcStore.features?.features?.isEnabled("SERVO_TILT") ?? false;
-}
-
-// Channel forwarding moves servos onto physical outputs (firmware
-// writeServos). The layout follows the config on the FC (saved, or sent by
-// live mode), which is what the live servo values come from; edits settle on
-// Save.
-function slotLayoutOptions() {
-    return { servoTilt: servoTiltEnabled(), forwardedServos: forwardedServos(fcStore.servoConfig ?? []) };
-}
-
-// Change-direction rows in physical output order. Using the FC's layout also
-// keeps rows from jumping mid-click when a forwarding box is ticked.
 const servoConfigRows = computed(() =>
-    servoOutputItems(mixerMode.value, slotLayoutOptions())
+    outputItems.value
         .filter((item) => item.target < servoConfigs.length)
         .map((item) => ({
             ...item,
-            label: item.slot == null ? t("servosOutputUnused") : t("servosMixerOutputServo", { index: item.slot + 1 }),
+            label:
+                item.slot == null
+                    ? t("servosOutputUnusedCliServo", { index: item.target })
+                    : t("servosMixerOutputServo", { index: item.slot + 1 }),
         })),
 );
 
@@ -461,30 +459,30 @@ const rulesUnknown = computed(() => editsCustomRules.value && mixerLoadFailed.va
 // Label a firmware servo target by the physical output carrying it ("Servo 1"
 // = first servo output). Targets the mixer doesn't drive keep their firmware
 // name so CLI users can still find them.
-function servoOutputLabel(target: number, mixer: number | null) {
-    const slot = servoTargetToSlot(target, mixer, slotLayoutOptions());
+function servoOutputLabel(target: number) {
+    const slot = servoTargetToSlot(target, mixerMode.value, layoutOptions.value);
     if (slot != null) {
         return t("servosMixerOutputServo", { index: slot + 1 });
     }
-    return t("servosMixerOutputNotDriven", { name: servoMixOutputEnumName(target, mixer) ?? `S${target + 1}` });
+    return t("servosMixerOutputNotDriven", { name: SERVO_NAMES[target] });
 }
 
 // Output dropdown: driven outputs in physical order, undriven targets last
 // and disabled. One entry per target; a rule on a target drives every output
 // carrying it.
 const servoMixOutputItems = computed(() =>
-    servoOutputItems(mixerMode.value, slotLayoutOptions())
+    outputItems.value
         .filter((item, i, items) => items.findIndex((other) => other.target === item.target) === i)
         .map((item) => ({
             value: item.target,
-            label: servoOutputLabel(item.target, mixerMode.value),
+            label: servoOutputLabel(item.target),
             disabled: item.slot == null,
         })),
 );
 // The CLI servo and smix commands take the firmware servo index, not the
 // output number the tab shows; spell out the mapping for the active mixer.
 const cliTargetMap = computed(() =>
-    servoOutputItems(mixerMode.value, slotLayoutOptions())
+    outputItems.value
         .filter((item) => item.slot != null)
         .map((item) => `${t("servosMixerOutputServo", { index: (item.slot ?? 0) + 1 })} = ${item.target}`)
         .join(", "),
@@ -492,7 +490,11 @@ const cliTargetMap = computed(() =>
 const servoMixInputItems = computed(() => SERVO_MIX_INPUT_LABELS.map((label, i) => ({ value: i, label })));
 const servoMixBoxItems = computed(() => [
     { value: 0, label: t("servosMixerBoxAlways") },
-    ...SERVO_MIX_BOX_NAMES.map((label, i) => ({ value: i + 1, label })),
+    ...SERVO_MIX_BOX_NAMES.map((label, i) => ({
+        value: i + 1,
+        label,
+        disabled: !fcStore.auxConfig.includes(label),
+    })),
 ]);
 
 // Built-in rules of the active preset mixer (null on custom mixers and
@@ -548,7 +550,7 @@ function loadServoMixRules() {
 // Firmware servo carried by physical output `slotIndex`; MSP_SERVO reports
 // values by firmware servo index, so the bars read through this.
 function slotServoValue(slotIndex: number) {
-    const idx = pwmSlotToServoIndex(slotIndex, mixerMode.value, slotLayoutOptions());
+    const idx = pwmSlotToServoIndex(slotIndex, mixerMode.value, layoutOptions.value);
     return idx == null ? null : (servoData[idx] ?? 1500);
 }
 
@@ -562,12 +564,6 @@ function getBarHeight(value: number) {
 function getBarOpacity(value: number) {
     const alpha = clamp((value - 1000) / 1000, 0, 1);
     return alpha.toFixed(2);
-}
-
-// Every unused row shows the same "Unused" label, so screen readers also get the CLI servo
-// number to tell their controls apart.
-function rowAccessibleName(row: { slot: number | null; target: number; label: string }) {
-    return row.slot == null ? t("servosOutputUnusedCliServo", { index: row.target }) : row.label;
 }
 
 // The column headers aren't tied to the controls, so each one names its rule and field.
@@ -627,9 +623,7 @@ function saveServoConfig() {
     if (rulesUnknown.value) {
         return;
     }
-    // Rules are only rewritten when edited. MSP_SET_SERVO_MIX_RULE stores
-    // whatever it gets, so refuse rules the firmware wouldn't run as shown;
-    // the editor is locked while saving, and the validated copy is what's sent.
+    // Validate edited rules before any configuration is sent.
     const mixerSave = mixerDirty.value ? servoMixRulesToSave(servoMixRules) : null;
     if (mixerSave && mixerSave.invalid.length > 0) {
         gui_log(t("servosMixerRulesInvalid", { rules: mixerSave.invalid.map((i) => i + 1).join(", ") }));
@@ -654,7 +648,7 @@ async function loadServoData() {
 }
 
 function initializeUI() {
-    if (!fcStore.servoConfig || fcStore.servoConfig.length === 0) {
+    if (fcStore.servoConfig.length === 0) {
         isSupported.value = false;
         return;
     }

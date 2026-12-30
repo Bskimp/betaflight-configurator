@@ -694,7 +694,7 @@ export interface ServoConfig {
 export interface ServoRule {
     target: number;
     input: number;
-    /** -125..125; 0 ends the rule list in firmware */
+    /** Custom rules use -100..100. A rate of 0 ends the list. */
     rate: number;
     speed: number;
     /** 0..100 percent of servo travel */

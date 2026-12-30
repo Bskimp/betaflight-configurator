@@ -23,10 +23,7 @@
 // src/main/flight/servos.c so the tab can show which physical output each
 // rule drives and what a preset mixer does without a custom rule list.
 
-import type { ServoRule } from "../../stores/fc.types";
-
-/** Mixer mode from MSP_MIXER_CONFIG; null/undefined while unknown. */
-export type MixerMode = number | null | undefined;
+import type { FcState, ServoRule } from "../../stores/fc.types";
 
 export interface SlotLayoutOptions {
     /** FEATURE_SERVO_TILT enabled */
@@ -58,8 +55,8 @@ export const SERVO_MIX_INPUT_LABELS = [
     "GIMBAL_ROLL",
 ];
 
-// Box 1-3 gate a rule on a BOXSERVO mode; box 0 ("always") is labelled by the tab.
-export const SERVO_MIX_BOX_NAMES = ["BOXSERVO1", "BOXSERVO2", "BOXSERVO3"];
+// Box 1-3 gate a rule on a SERVO mode; box 0 ("always") is labelled by the tab.
+export const SERVO_MIX_BOX_NAMES = ["SERVO1", "SERVO2", "SERVO3"];
 export const MAX_SERVO_RULES = 16;
 // Firmware MAX_SUPPORTED_SERVOS: servo targets are 0..7.
 const MAX_SUPPORTED_SERVOS = 8;
@@ -71,57 +68,33 @@ export const MIXER_IDS = {
     FLYING_WING: 8,
     AIRPLANE: 14,
     HELI_120_CCPM: 15,
-    HELI_90_DEG: 16,
-    PPM_TO_SERVO: 19,
     DUALCOPTER: 20,
     SINGLECOPTER: 21,
     CUSTOM_AIRPLANE: 24,
     CUSTOM_TRI: 25,
 } as const;
 
-// Firmware servoIndex_e names per mixer family (enum in
-// src/main/flight/servos.h). The same index means different things on
-// different mixers (e.g. 4 = FLAPPERON_2 on airplane, BICOPTER_LEFT on
-// bicopter). The plane names are the default; other mixers override only
-// the entries that differ.
-const SERVO_ENUM_NAMES_PLANE: Record<number, string> = {
-    0: "GIMBAL_PITCH",
-    1: "GIMBAL_ROLL",
-    2: "FLAPS",
-    3: "FLAPPERON_1",
-    4: "FLAPPERON_2",
-    5: "RUDDER",
-    6: "ELEVATOR",
-    7: "THROTTLE",
-};
+// Firmware servoIndex_e names for targets that no output carries.
+export const SERVO_NAMES = [
+    "GIMBAL_PITCH",
+    "GIMBAL_ROLL",
+    "FLAPS",
+    "FLAPPERON_1",
+    "FLAPPERON_2",
+    "RUDDER",
+    "ELEVATOR",
+    "THROTTLE",
+];
 
-const SERVO_ENUM_NAMES_BY_MIXER: Record<number, Record<number, string>> = {
-    [MIXER_IDS.TRI]: { 5: "RUDDER" },
-    [MIXER_IDS.CUSTOM_TRI]: { 5: "RUDDER" },
-    [MIXER_IDS.BICOPTER]: { 4: "BICOPTER_LEFT", 5: "BICOPTER_RIGHT" },
-    [MIXER_IDS.DUALCOPTER]: { 4: "DUALCOPTER_LEFT", 5: "DUALCOPTER_RIGHT" },
-    [MIXER_IDS.SINGLECOPTER]: {
-        3: "SINGLECOPTER_1",
-        4: "SINGLECOPTER_2",
-        5: "SINGLECOPTER_3",
-        6: "SINGLECOPTER_4",
-    },
-    [MIXER_IDS.GIMBAL]: { 0: "GIMBAL_PITCH", 1: "GIMBAL_ROLL" },
-    [MIXER_IDS.HELI_120_CCPM]: { 0: "HELI_LEFT", 1: "HELI_RIGHT", 2: "HELI_TOP", 3: "HELI_RUD" },
-    [MIXER_IDS.HELI_90_DEG]: { 0: "HELI_LEFT", 1: "HELI_RIGHT", 2: "HELI_TOP", 3: "HELI_RUD" },
-};
+const CHANNEL_FORWARDING_DISABLED = 255;
 
-/**
- * Firmware servoIndex_e name (e.g. "FLAPPERON_1") of `target` under
- * `mixerMode`, or null when the target is out of range.
- */
-export function servoMixOutputEnumName(target: number, mixerMode: MixerMode): string | null {
-    const targetId = Number(target);
-    if (!Number.isInteger(targetId) || targetId < 0 || targetId >= MAX_SUPPORTED_SERVOS) {
-        return null;
-    }
-    const overrides = mixerMode == null ? undefined : SERVO_ENUM_NAMES_BY_MIXER[mixerMode];
-    return overrides?.[targetId] ?? SERVO_ENUM_NAMES_PLANE[targetId] ?? null;
+export function servoLayoutOptions({ servoConfig, features }: Pick<FcState, "servoConfig" | "features">) {
+    return {
+        servoTilt: features.features?.isEnabled("SERVO_TILT") ?? false,
+        forwardedServos: servoConfig.flatMap((config, target) =>
+            config.indexOfChannelToForward === CHANNEL_FORWARDING_DISABLED ? [] : [target],
+        ),
+    };
 }
 
 // Fixed slots written by the mixer-specific switch in firmware writeServos().
@@ -152,10 +125,10 @@ const SERVO_GIMBAL_ROLL = 1;
  *      channels rather than a servo -- those outputs are not listed.
  */
 export function servoSlotLayout(
-    mixerMode: MixerMode,
+    mixerMode: number,
     { servoTilt = false, forwardedServos = [] }: SlotLayoutOptions = {},
 ): number[] {
-    const layout = [...((mixerMode == null ? undefined : SERVO_PWM_SLOT_TO_INDEX[mixerMode]) ?? [])];
+    const layout = [...(SERVO_PWM_SLOT_TO_INDEX[mixerMode] ?? [])];
     if (servoTilt || mixerMode === MIXER_IDS.GIMBAL) {
         layout.push(SERVO_GIMBAL_PITCH, SERVO_GIMBAL_ROLL);
     }
@@ -171,16 +144,13 @@ export function servoSlotLayout(
 
 /**
  * Firmware servo index carried by physical output `slotIndex` (0-based), or
- * null when that output isn't driven. Identity while the mixer is unknown.
+ * null when that output isn't driven.
  */
 export function pwmSlotToServoIndex(
     slotIndex: number,
-    mixerMode: MixerMode,
+    mixerMode: number,
     options: SlotLayoutOptions = {},
 ): number | null {
-    if (mixerMode == null) {
-        return slotIndex;
-    }
     const layout = servoSlotLayout(mixerMode, options);
     if (slotIndex < 0 || slotIndex >= layout.length) {
         return null;
@@ -190,16 +160,9 @@ export function pwmSlotToServoIndex(
 
 /**
  * Physical output (0-based) carrying firmware servo `target`, or null when
- * the mixer doesn't drive it. Identity while the mixer is unknown.
+ * the mixer doesn't drive it.
  */
-export function servoTargetToSlot(
-    target: number,
-    mixerMode: MixerMode,
-    options: SlotLayoutOptions = {},
-): number | null {
-    if (mixerMode == null) {
-        return target;
-    }
+export function servoTargetToSlot(target: number, mixerMode: number, options: SlotLayoutOptions = {}): number | null {
     const slot = servoSlotLayout(mixerMode, options).indexOf(target);
     return slot < 0 ? null : slot;
 }
@@ -208,12 +171,11 @@ export function servoTargetToSlot(
  * Every physical output with the firmware servo target it carries, in output
  * order, then the targets no output carries (slot null). A target can appear
  * twice: the gimbal pair (targets 0 and 1) is written after a mixer that
- * already drives them, e.g. HELI_120_CCPM with SERVO_TILT. Identity while
- * the mixer is unknown.
+ * already drives them, e.g. HELI_120_CCPM with SERVO_TILT.
  */
-export function servoOutputItems(mixerMode: MixerMode, options: SlotLayoutOptions = {}): ServoOutputItem[] {
+export function servoOutputItems(mixerMode: number, options: SlotLayoutOptions = {}): ServoOutputItem[] {
     const allTargets = Array.from({ length: MAX_SUPPORTED_SERVOS }, (_, target) => target);
-    const layout = mixerMode == null ? allTargets : servoSlotLayout(mixerMode, options);
+    const layout = servoSlotLayout(mixerMode, options);
     const driven = layout.map((target, slot) => ({ target, slot }));
     const carried = new Set(layout);
     const undriven = allTargets.filter((target) => !carried.has(target)).map((target) => ({ target, slot: null }));
@@ -292,13 +254,13 @@ const BUILTIN_SERVO_MIX_RULES: Record<number, ServoRule[]> = {
  * The hard-coded servo rules a preset mixer runs, or null when the mixer has
  * none (multirotors) or reads the custom smix list instead.
  */
-export function builtinServoMixRules(mixerMode: MixerMode): ServoRule[] | null {
-    const rules = mixerMode == null ? undefined : BUILTIN_SERVO_MIX_RULES[mixerMode];
+export function builtinServoMixRules(mixerMode: number): ServoRule[] | null {
+    const rules = BUILTIN_SERVO_MIX_RULES[mixerMode];
     return rules ? rules.map((r) => ({ ...r })) : null;
 }
 
 /** True for the mixers whose servos follow the custom smix list. */
-export function usesCustomServoRules(mixerMode: MixerMode): boolean {
+export function usesCustomServoRules(mixerMode: number): boolean {
     return mixerMode === MIXER_IDS.CUSTOM_AIRPLANE || mixerMode === MIXER_IDS.CUSTOM_TRI;
 }
 
@@ -308,9 +270,9 @@ export function usesCustomServoRules(mixerMode: MixerMode): boolean {
 // uint8_t and the CLI rejects anything else); 0/100 = full travel.
 export const SERVO_MIX_MIN = 0;
 export const SERVO_MIX_MAX = 100;
-// rate is int8_t; the CLI accepts -125..125.
-export const SERVO_MIX_RATE_MIN = -125;
-export const SERVO_MIX_RATE_MAX = 125;
+// The firmware CLI and MSP use SERVO_RATE_MAX for custom rules.
+export const SERVO_MIX_RATE_MIN = -100;
+export const SERVO_MIX_RATE_MAX = 100;
 
 const EMPTY_RULE: ServoRule = { target: 0, input: 0, rate: 0, speed: 0, min: 0, max: 0, box: 0 };
 
@@ -323,9 +285,9 @@ export function makeServoMixRule(target: number, input: number, rate: number): S
  * The rules the firmware actually runs: loadCustomServoMixer() stops at the
  * first rule with rate 0, so anything stored after it is ignored.
  */
-export function activeServoMixRules<T extends { rate: number }>(rules: T[] | null | undefined): T[] {
+export function activeServoMixRules<T extends { rate: number }>(rules: T[]): T[] {
     const active: T[] = [];
-    for (const rule of rules ?? []) {
+    for (const rule of rules) {
         if (rule.rate === 0) {
             break;
         }
@@ -334,31 +296,23 @@ export function activeServoMixRules<T extends { rate: number }>(rules: T[] | nul
     return active;
 }
 
-/**
- * `rules` followed by empty rules up to `maxRules`, so a save also clears
- * slots left over from a longer list.
- */
-export function padServoMixRulesToMax(
-    rules: ServoRule[] | null | undefined,
-    maxRules: number = MAX_SERVO_RULES,
-): ServoRule[] {
-    const padded = (rules ?? []).slice(0, maxRules).map((rule) => ({ ...rule }));
-    while (padded.length < maxRules) {
+/** Clear slots left over from a longer list when writing the rules to the FC. */
+export function padServoMixRulesToMax(rules: ServoRule[]): ServoRule[] {
+    const padded = rules.slice(0, MAX_SERVO_RULES).map((rule) => ({ ...rule }));
+    while (padded.length < MAX_SERVO_RULES) {
         padded.push({ ...EMPTY_RULE });
     }
     return padded;
 }
 
 /**
- * Indices of rules the firmware would not run as shown: rate 0 (ends the
- * rule list, dropping every rule after it) or outside -125..125, and
- * min/max outside 0..100 or min >= max (the CLI rejects these, but
- * MSP_SET_SERVO_MIX_RULE stores them as-is, so a -100 min becomes 156).
+ * Rate 0 ends the list. The CLI limits active rules to rates of -100..100
+ * and travel of 0..100 with min below max. Older MSP handlers do not check these limits.
  */
-export function invalidServoMixRules(rules: ServoRule[] | null | undefined): number[] {
+export function invalidServoMixRules(rules: ServoRule[]): number[] {
     const inRange = (v: number, lo: number, hi: number) => Number.isInteger(v) && v >= lo && v <= hi;
     const bad: number[] = [];
-    (rules ?? []).forEach((rule, i) => {
+    rules.forEach((rule, i) => {
         const rateOk = rule.rate !== 0 && inRange(rule.rate, SERVO_MIX_RATE_MIN, SERVO_MIX_RATE_MAX);
         const rangeOk =
             inRange(rule.min, SERVO_MIX_MIN, SERVO_MIX_MAX) &&
@@ -371,12 +325,7 @@ export function invalidServoMixRules(rules: ServoRule[] | null | undefined): num
     return bad;
 }
 
-/**
- * What a Save writes: the rules padded to MAX_SERVO_RULES, copied so edits
- * made while the save runs can't change or skip what gets validated and
- * sent. `invalid` lists the 0-based rules invalidServoMixRules() refuses;
- * Save writes nothing then.
- */
+/** Keep the validated rules independent of edits made during the save. */
 export function servoMixRulesToSave(rules: ServoRule[]): { invalid: number[]; rules: ServoRule[] } {
-    return { invalid: invalidServoMixRules(rules), rules: padServoMixRulesToMax(rules) };
+    return { invalid: invalidServoMixRules(rules), rules: rules.map((rule) => ({ ...rule })) };
 }

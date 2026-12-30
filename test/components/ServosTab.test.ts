@@ -1,3 +1,24 @@
+/*
+ * This file is part of Betaflight.
+ *
+ * Betaflight is free software. You can redistribute this software
+ * and/or modify this software under the terms of the GNU General
+ * Public License as published by the Free Software Foundation,
+ * either version 3 of the License, or (at your option) any later
+ * version.
+ *
+ * Betaflight is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this software.
+ *
+ * If not, see <http://www.gnu.org/licenses/>.
+ */
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, shallowMount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
@@ -16,7 +37,9 @@ vi.mock("../../src/js/timers", () => ({
     removeTimeout: vi.fn(),
 }));
 vi.mock("../../src/js/msp", () => ({ default: { promise: vi.fn(), send_message: vi.fn() } }));
-vi.mock("../../src/js/msp/MSPHelper", () => ({ mspHelper: { sendServoConfigurations: vi.fn() } }));
+vi.mock("../../src/js/msp/MSPHelper", () => ({
+    mspHelper: { sendServoConfigurations: vi.fn(), sendServoMixRules: vi.fn() },
+}));
 vi.mock("../../src/composables/useReboot", () => ({ useReboot: () => ({ saveToEeprom: vi.fn() }) }));
 vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (key: string) => key } }));
 vi.mock("i18next-vue", () => ({
@@ -34,7 +57,10 @@ interface ServosVm {
     servoConfigs: { min: number; middle: number; max: number; rate: number; indexOfChannelToForward: number }[];
     configHasChanged: boolean;
     liveMode: boolean;
-    servoMixBoxItems: { value: number; label: string }[];
+    servoMixBoxItems: { value: number; label: string; disabled?: boolean }[];
+    servoConfigRows: { label: string }[];
+    servoMixRules: { rate: number }[];
+    onMixRuleChange: () => void;
     saveServoConfig: () => Promise<void>;
     onServoChange: () => void;
 }
@@ -43,7 +69,7 @@ function mountTab() {
     return shallowMount(ServosTab, {
         global: {
             renderStubDefaultSlot: true,
-            mocks: { $t: (key: string) => key },
+            mocks: { $t: (key: string, params?: object) => (params ? `${key} ${JSON.stringify(params)}` : key) },
         },
     });
 }
@@ -109,22 +135,70 @@ describe("Servos MSP wiring", () => {
         expect(vm().configHasChanged).toBe(true);
     });
 
-    it("labels box 0 through a locale key and keeps the BOXSERVO names", () => {
+    it("uses the Modes tab names and disables modes missing from the FC", () => {
+        fcStore.auxConfig = ["ARM", "SERVO1"];
+
         expect(vm().servoMixBoxItems).toEqual([
             { value: 0, label: "servosMixerBoxAlways" },
-            { value: 1, label: "BOXSERVO1" },
-            { value: 2, label: "BOXSERVO2" },
-            { value: 3, label: "BOXSERVO3" },
+            { value: 1, label: "SERVO1", disabled: false },
+            { value: 2, label: "SERVO2", disabled: true },
+            { value: 3, label: "SERVO3", disabled: true },
         ]);
     });
 
-    it("names unused rows by CLI servo number, so their forwarding boxes differ", () => {
-        const name = (vm() as unknown as { rowAccessibleName: (row: object) => string }).rowAccessibleName;
+    it("distinguishes unused rows by their CLI servo numbers", () => {
+        expect(vm().servoConfigRows.map((row) => row.label)).toEqual([
+            'servosOutputUnusedCliServo {"index":0}',
+            'servosOutputUnusedCliServo {"index":1}',
+        ]);
+    });
 
-        expect(name({ slot: null, target: 5, label: "servosOutputUnused" })).toBe(
-            'servosOutputUnusedCliServo {"index":5}',
+    it("passes just the output number to the forwarding label for a driven row", async () => {
+        fcStore.mixerConfig.mixer = MIXER_IDS.GIMBAL;
+        await flushPromises();
+
+        expect(wrapper.get('input[type="checkbox"]').attributes("aria-label")).toBe(
+            'servosForwardChannel {"channel":1,"servo":1}',
         );
-        expect(name({ slot: 1, target: 4, label: "Servo 2" })).toBe("Servo 2");
+    });
+
+    describe("saving custom mixer rules", () => {
+        beforeEach(async () => {
+            wrapper.unmount();
+            fcStore.mixerConfig.mixer = MIXER_IDS.CUSTOM_AIRPLANE;
+            fcStore.servoRules = [{ target: 3, input: 0, rate: 100, speed: 0, min: 0, max: 100, box: 0 }];
+            wrapper = mountTab();
+            await flushPromises();
+        });
+
+        it("sends the edited rules", async () => {
+            vm().servoMixRules[0].rate = 50;
+            vm().onMixRuleChange();
+
+            await vm().saveServoConfig();
+
+            expect(mspHelper.sendServoMixRules).toHaveBeenCalledOnce();
+            expect(fcStore.servoRules[0].rate).toBe(50);
+        });
+
+        it("saves servo edits without sending unchanged rules", async () => {
+            vm().servoConfigs[0].min = 1100;
+
+            await vm().saveServoConfig();
+
+            expect(mspHelper.sendServoConfigurations).toHaveBeenCalledOnce();
+            expect(mspHelper.sendServoMixRules).not.toHaveBeenCalled();
+        });
+
+        it.each([0, 101, -101])("refuses rate %i before sending any configuration", async (rate) => {
+            vm().servoMixRules[0].rate = rate;
+            vm().onMixRuleChange();
+
+            await vm().saveServoConfig();
+
+            expect(mspHelper.sendServoConfigurations).not.toHaveBeenCalled();
+            expect(mspHelper.sendServoMixRules).not.toHaveBeenCalled();
+        });
     });
 
     describe("deleting a custom mixer rule", () => {
