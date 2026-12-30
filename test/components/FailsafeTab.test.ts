@@ -142,6 +142,20 @@ describe("Failsafe channel badges", () => {
         expect(labels()[2]).toEqual(["failsafeChannelServoBadge 4 1000 2000"]);
     });
 
+    it("shows both physical outputs when the heli mixer and servo tilt share a forwarded target", async () => {
+        const fcStore = useFlightControllerStore();
+        fcStore.mixerConfig.mixer = MIXER_IDS.HELI_120_CCPM;
+        const features = new Features({ apiVersion: fcStore.config.apiVersion });
+        fcStore.features.features = features;
+        wrapper = mountTab();
+        await flushPromises();
+
+        expect(labels()[6]).toEqual(["failsafeChannelServoBadge 1 1000 2000"]);
+        fcStore.features.features.enable("SERVO_TILT");
+        expect(labels()[6]).toEqual(["failsafeChannelServoBadge 1 1000 2000", "failsafeChannelServoBadge 5 1000 2000"]);
+        expect(labels()[2]).toEqual(["failsafeChannelServoBadge 3 1000 2000"]);
+    });
+
     it("places forwarded outputs after the servo tilt pair", async () => {
         const fcStore = useFlightControllerStore();
         const features = new Features({ apiVersion: fcStore.config.apiVersion });

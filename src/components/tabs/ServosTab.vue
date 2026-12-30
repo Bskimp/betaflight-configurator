@@ -51,6 +51,7 @@
                                     orientation="vertical"
                                     :format-options="{ useGrouping: false }"
                                     class="w-full"
+                                    :disabled="isSaving"
                                     @change="onServoChange"
                                 />
                                 <UInputNumber
@@ -62,6 +63,7 @@
                                     orientation="vertical"
                                     :format-options="{ useGrouping: false }"
                                     class="w-full"
+                                    :disabled="isSaving"
                                     @change="onServoChange"
                                 />
                                 <UInputNumber
@@ -73,12 +75,14 @@
                                     orientation="vertical"
                                     :format-options="{ useGrouping: false }"
                                     class="w-full"
+                                    :disabled="isSaving"
                                     @change="onServoChange"
                                 />
                                 <div v-for="ch in totalChannels" :key="'ch' + ch" class="flex justify-center">
                                     <input
                                         type="checkbox"
                                         class="size-4"
+                                        :disabled="isSaving"
                                         :checked="servoConfigs[row.target].indexOfChannelToForward === ch - 1"
                                         :aria-label="
                                             $t('servosForwardChannel', {
@@ -93,6 +97,7 @@
                                     v-model="servoConfigs[row.target].rate"
                                     :items="rateOptions"
                                     class="w-full"
+                                    :disabled="isSaving"
                                     @change="onServoChange"
                                 />
                             </template>
@@ -104,7 +109,7 @@
                     </p>
 
                     <div class="flex items-center gap-2 mt-3">
-                        <USwitch v-model="liveMode" size="xs" />
+                        <USwitch v-model="liveMode" size="xs" :disabled="isSaving" />
                         <span class="text-sm">{{ $t("servosLiveMode") }}</span>
                     </div>
                 </UiBox>

@@ -56,6 +56,7 @@ interface ServosVm {
     servoData: number[];
     servoConfigs: { min: number; middle: number; max: number; rate: number; indexOfChannelToForward: number }[];
     configHasChanged: boolean;
+    mixerDirty: boolean;
     liveMode: boolean;
     servoMixBoxItems: { value: number; label: string; disabled?: boolean }[];
     servoConfigRows: { label: string }[];
@@ -179,6 +180,46 @@ describe("Servos MSP wiring", () => {
 
             expect(mspHelper.sendServoMixRules).toHaveBeenCalledOnce();
             expect(fcStore.servoRules[0].rate).toBe(50);
+        });
+
+        it("locks the servo settings while the rule writes are pending", async () => {
+            let finish!: () => void;
+            vi.mocked(mspHelper.sendServoMixRules).mockReturnValueOnce(
+                new Promise<void>((resolve) => (finish = resolve)),
+            );
+            vm().servoConfigs[0].min = 1100;
+            vm().onMixRuleChange();
+
+            const saving = vm().saveServoConfig();
+            await flushPromises();
+
+            const forwarding = wrapper.get<HTMLInputElement>('input[type="checkbox"]');
+            expect(mspHelper.sendServoMixRules).toHaveBeenCalledOnce();
+            expect(wrapper.get("input-number-stub").attributes("disabled")).toBe("true");
+            expect(wrapper.get("select-stub").attributes("disabled")).toBe("true");
+            expect(wrapper.get("switch-stub").attributes("disabled")).toBe("true");
+            expect(forwarding.element.disabled).toBe(true);
+            expect(vm().configHasChanged).toBe(true);
+
+            finish();
+            await saving;
+            expect(forwarding.element.disabled).toBe(false);
+            expect(vm().configHasChanged).toBe(false);
+        });
+
+        it("unlocks the settings and keeps both edits dirty if the rule write fails", async () => {
+            vi.mocked(mspHelper.sendServoMixRules).mockRejectedValueOnce(new Error("MSP timeout"));
+            const log = vi.spyOn(console, "error").mockImplementation(() => {});
+            vm().servoConfigs[0].min = 1100;
+            vm().servoMixRules[0].rate = 50;
+            vm().onMixRuleChange();
+
+            await vm().saveServoConfig();
+
+            log.mockRestore();
+            expect(wrapper.get<HTMLInputElement>('input[type="checkbox"]').element.disabled).toBe(false);
+            expect(vm().configHasChanged).toBe(true);
+            expect(vm().mixerDirty).toBe(true);
         });
 
         it("saves servo edits without sending unchanged rules", async () => {

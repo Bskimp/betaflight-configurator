@@ -395,7 +395,7 @@ import BaseTab from "./BaseTab.vue";
 import UiBox from "@/components/elements/UiBox.vue";
 import SettingRow from "@/components/elements/SettingRow.vue";
 import WikiButton from "@/components/elements/WikiButton.vue";
-import { servoLayoutOptions, servoTargetToSlot } from "@/js/utils/servoMixerModel";
+import { servoLayoutOptions, servoSlotLayout } from "@/js/utils/servoMixerModel";
 import { i18n } from "@/js/localization";
 import adjustBoxNameIfPeripheralWithModeID from "@/js/peripherals";
 import semver from "semver";
@@ -575,13 +575,13 @@ function addModeAssignments(assignments: ChannelAssignments, modeIndex: number) 
 // A servo with channel forwarding follows that channel, scaled onto the servo's min..max.
 function addServoAssignments(assignments: ChannelAssignments) {
     const options = servoLayoutOptions(fcStore);
-    for (const target of options.forwardedServos) {
+    const layout = servoSlotLayout(fcStore.mixerConfig.mixer, options);
+    for (const [slot, target] of layout.entries()) {
+        if (!options.forwardedServos.includes(target)) continue;
+
         const servo = fcStore.servoConfig[target];
         const channel = servo.indexOfChannelToForward;
         if (channel >= assignments.length) continue;
-
-        const slot = servoTargetToSlot(target, fcStore.mixerConfig.mixer, options);
-        if (slot == null) continue;
 
         assignments[channel].push({
             label: i18n.getMessage("failsafeChannelServoBadge", {
