@@ -10,7 +10,7 @@
                         <div
                             class="grid items-center gap-y-1 min-w-0"
                             :style="{
-                                gridTemplateColumns: `minmax(6rem, max-content) repeat(3, minmax(5rem, auto)) repeat(${totalChannels}, 2.5rem) minmax(7rem, auto)`,
+                                gridTemplateColumns: `max-content repeat(3, minmax(5rem, auto)) repeat(${totalChannels}, 2.5rem) minmax(7rem, auto)`,
                             }"
                         >
                             <!-- Header row -->
@@ -37,7 +37,7 @@
                                  doesn't drive come last, dimmed. -->
                             <template v-for="row in servoConfigRows" :key="row.slot ?? `unused-${row.target}`">
                                 <div
-                                    class="text-center text-sm py-1 whitespace-nowrap"
+                                    class="min-w-24 px-2 py-1 text-center text-sm whitespace-nowrap"
                                     :class="{ 'opacity-50': row.slot == null }"
                                 >
                                     {{ row.label }}
@@ -281,7 +281,7 @@
                                     />
                                 </template>
                             </div>
-                            <div v-else class="text-sm text-muted italic py-2 text-center">
+                            <div v-else-if="!mixerLoadFailed" class="text-sm text-muted italic py-2 text-center">
                                 {{ $t("servosMixerNoRules") }}
                             </div>
                         </div>
@@ -296,7 +296,7 @@
                                 :disabled="servoMixRules.length >= MAX_SERVO_RULES || mixerLoadFailed || isSaving"
                                 @click="addServoMixRule"
                             />
-                            <span class="text-xs text-muted ml-auto">
+                            <span v-if="!mixerLoadFailed" class="text-xs text-muted ml-auto">
                                 {{ servoMixRules.length }} / {{ MAX_SERVO_RULES }}
                             </span>
                         </div>

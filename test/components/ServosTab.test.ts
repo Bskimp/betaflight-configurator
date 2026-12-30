@@ -193,17 +193,26 @@ describe("Servos MSP wiring", () => {
             const saving = vm().saveServoConfig();
             await flushPromises();
 
-            const forwarding = wrapper.get<HTMLInputElement>('input[type="checkbox"]');
             expect(mspHelper.sendServoMixRules).toHaveBeenCalledOnce();
-            expect(wrapper.get("input-number-stub").attributes("disabled")).toBe("true");
-            expect(wrapper.get("select-stub").attributes("disabled")).toBe("true");
-            expect(wrapper.get("switch-stub").attributes("disabled")).toBe("true");
-            expect(forwarding.element.disabled).toBe(true);
+            for (const selector of [
+                "input-number-stub",
+                "select-stub",
+                "switch-stub",
+                "[data-rule-add]",
+                "[data-rule-delete]",
+            ]) {
+                const controls = wrapper.findAll(selector);
+                expect(controls.length).toBeGreaterThan(0);
+                expect(controls.every((control) => control.attributes("disabled") === "true")).toBe(true);
+            }
+            const forwarding = wrapper.findAll<HTMLInputElement>('input[type="checkbox"]');
+            expect(forwarding.length).toBeGreaterThan(0);
+            expect(forwarding.every((control) => control.element.disabled)).toBe(true);
             expect(vm().configHasChanged).toBe(true);
 
             finish();
             await saving;
-            expect(forwarding.element.disabled).toBe(false);
+            expect(forwarding.every((control) => !control.element.disabled)).toBe(true);
             expect(vm().configHasChanged).toBe(false);
         });
 
@@ -283,6 +292,15 @@ describe("Servos MSP wiring", () => {
         });
     });
 
+    it("shows the empty list message after reading an empty custom mixer", async () => {
+        fcStore.mixerConfig.mixer = MIXER_IDS.CUSTOM_AIRPLANE;
+        await flushPromises();
+
+        expect(wrapper.text()).toContain("servosMixerNoRules");
+        expect(wrapper.text()).toContain("0 / 16");
+        expect(wrapper.text()).not.toContain("servosMixerLoadFailed");
+    });
+
     describe("when the servo mixer rules couldn't be read", () => {
         async function remountWithMixer(mixer: number) {
             wrapper.unmount();
@@ -303,6 +321,9 @@ describe("Servos MSP wiring", () => {
 
         it("blocks Save on a custom mixer, so the unknown rules aren't overwritten", async () => {
             await remountWithMixer(MIXER_IDS.CUSTOM_AIRPLANE);
+            expect(wrapper.text()).toContain("servosMixerLoadFailed");
+            expect(wrapper.text()).not.toContain("servosMixerNoRules");
+            expect(wrapper.text()).not.toContain("0 / 16");
 
             await vm().saveServoConfig();
 
