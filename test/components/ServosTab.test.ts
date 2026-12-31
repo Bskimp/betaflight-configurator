@@ -184,7 +184,8 @@ describe("Servos MSP wiring", () => {
             mixer === MIXER_IDS.CUSTOM_AIRPLANE,
         );
         await editor().get(selector).trigger("click");
-        expect(editor().find(selector).exists()).toBe(false);
+        expect(editor().get<HTMLButtonElement>(selector).element.disabled).toBe(true);
+        expect(editor().find(`[text="${label}Help"]`).exists()).toBe(true);
         expect(
             editor()
                 .props("rules")
@@ -194,13 +195,30 @@ describe("Servos MSP wiring", () => {
         expect(mspHelper.sendServoMixRules).not.toHaveBeenCalled();
     });
 
-    it("moves focus to Add rule when copying a preset removes the copy button", async () => {
+    it("moves focus to Add rule when copying a preset disables the copy button", async () => {
         fcStore.mixerConfig.mixer = MIXER_IDS.CUSTOM_AIRPLANE;
         await flushPromises();
         const focus = vi.spyOn(HTMLElement.prototype, "focus");
         await editor().get('[label="servosMixerFromAirplane"]').trigger("click");
         expect(focus.mock.contexts.at(-1)).toBe(editor().get("[data-rule-add]").element);
         focus.mockRestore();
+    });
+
+    it("skips Servo 1 as soon as the user forwards AUX1 to it, before Save", async () => {
+        wrapper.unmount();
+        fcStore.mixerConfig.mixer = MIXER_IDS.CUSTOM_AIRPLANE;
+        fcStore.servoConfig = Array.from({ length: 8 }, () => ({ ...SERVO }));
+        wrapper = mountTab();
+        await flushPromises();
+
+        await wrapper.get('input[aria-label=\'servosForwardChannel {"channel":5,"servo":1}\']').setValue(true);
+        expect(fcStore.servoConfig[2].indexOfChannelToForward).toBe(255);
+        await editor().get('[label="servosMixerTemplateAilerons"]').trigger("click");
+        expect(
+            editor()
+                .props("rules")
+                .map((rule) => rule.target),
+        ).toEqual([3, 4]);
     });
 
     it("combines templates and sends the staged rules only on Save", async () => {

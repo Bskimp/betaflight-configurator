@@ -88,12 +88,16 @@ export const SERVO_NAMES = [
 
 const CHANNEL_FORWARDING_DISABLED = 255;
 
+export function forwardedServoTargets(configs: Array<{ indexOfChannelToForward: number }>): number[] {
+    return configs.flatMap((config, target) =>
+        config.indexOfChannelToForward === CHANNEL_FORWARDING_DISABLED ? [] : [target],
+    );
+}
+
 export function servoLayoutOptions({ servoConfig, features }: Pick<FcState, "servoConfig" | "features">) {
     return {
         servoTilt: features.features?.isEnabled("SERVO_TILT") ?? false,
-        forwardedServos: servoConfig.flatMap((config, target) =>
-            config.indexOfChannelToForward === CHANNEL_FORWARDING_DISABLED ? [] : [target],
-        ),
+        forwardedServos: forwardedServoTargets(servoConfig),
     };
 }
 
@@ -156,15 +160,6 @@ export function pwmSlotToServoIndex(
         return null;
     }
     return layout[slotIndex];
-}
-
-/**
- * Physical output (0-based) carrying firmware servo `target`, or null when
- * the mixer doesn't drive it.
- */
-export function servoTargetToSlot(target: number, mixerMode: number, options: SlotLayoutOptions = {}): number | null {
-    const slot = servoSlotLayout(mixerMode, options).indexOf(target);
-    return slot < 0 ? null : slot;
 }
 
 /**
@@ -424,13 +419,17 @@ export const SERVO_MIX_TEMPLATES: ServoMixTemplate[] = [
     },
 ];
 
-// Only use the airplane outputs. The firmware writes tilt and forwarded channels separately.
-export function planServoMixTemplate(rules: ServoRule[], template: ServoMixTemplate): ServoMixTemplatePlan {
+// The firmware adds a forwarded channel to the rules of the same servo.
+export function planServoMixTemplate(
+    rules: ServoRule[],
+    template: ServoMixTemplate,
+    forwardedServos: number[] = [],
+): ServoMixTemplatePlan {
     const newRuleCount = template.outputs.flat().length;
     if (rules.length + newRuleCount > MAX_SERVO_RULES) {
         return { ok: false, errorKey: "servosMixerTemplateTooManyRules", errorParams: { max: MAX_SERVO_RULES } };
     }
-    const used = new Set(rules.map((rule) => rule.target));
+    const used = new Set([...rules.map((rule) => rule.target), ...forwardedServos]);
     const free = servoSlotLayout(MIXER_IDS.CUSTOM_AIRPLANE).filter((target) => !used.has(target));
     if (free.length < template.outputs.length) {
         return {

@@ -32,7 +32,6 @@ import {
     padServoMixRulesToMax,
     pwmSlotToServoIndex,
     servoOutputItems,
-    servoTargetToSlot,
     usesCustomServoRules,
     servoMixRulesToSave,
 } from "../../../src/js/utils/servoMixerModel";
@@ -116,13 +115,6 @@ describe("pwmSlotToServoIndex", () => {
 });
 
 describe("physical servo outputs", () => {
-    it("maps firmware servo targets to the physical output carrying them", () => {
-        expect(servoTargetToSlot(3, MIXER_IDS.FLYING_WING)).toBe(0);
-        expect(servoTargetToSlot(4, MIXER_IDS.FLYING_WING)).toBe(1);
-        expect(servoTargetToSlot(6, MIXER_IDS.FLYING_WING)).toBeNull();
-        expect(servoTargetToSlot(2, MIXER_IDS.CUSTOM_AIRPLANE)).toBe(0);
-    });
-
     it("lists driven outputs in physical order, then undriven targets", () => {
         expect(servoOutputItems(MIXER_IDS.FLYING_WING)).toEqual([
             { target: 3, slot: 0 },
@@ -325,6 +317,11 @@ describe("planServoMixTemplate", () => {
             errorKey: "servosMixerTemplateNoFreeOutputs",
             errorParams: { needed: 2, free: 1 },
         });
+    });
+
+    it("skips an output that forwards a channel", () => {
+        const plan = planServoMixTemplate([], template("Ailerons"), [2]);
+        expect(plan).toEqual({ ok: true, rules: [makeServoMixRule(3, 0, 100), makeServoMixRule(4, 0, 100)] });
     });
 
     it("allows the sixteenth rule but refuses a template that would only partly fit", () => {

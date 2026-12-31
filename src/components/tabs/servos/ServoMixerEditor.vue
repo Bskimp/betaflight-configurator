@@ -143,15 +143,17 @@
                     :disabled="rules.length >= MAX_SERVO_RULES || locked"
                     @click="addServoMixRule"
                 />
-                <UButton
-                    v-if="!rules.length"
-                    :label="$t(airplane ? 'servosMixerFromAirplane' : 'servosMixerFromTri')"
-                    icon="i-lucide-copy"
-                    size="xs"
-                    variant="outline"
-                    :disabled="locked"
-                    @click="copyPreset"
-                />
+                <div class="flex items-center gap-1">
+                    <UButton
+                        :label="$t(airplane ? 'servosMixerFromAirplane' : 'servosMixerFromTri')"
+                        icon="i-lucide-copy"
+                        size="xs"
+                        variant="outline"
+                        :disabled="locked || rules.length > 0"
+                        @click="copyPreset"
+                    />
+                    <HelpIcon :text="$t(airplane ? 'servosMixerFromAirplaneHelp' : 'servosMixerFromTriHelp')" />
+                </div>
                 <template v-if="airplane">
                     <UButton
                         v-for="template in SERVO_MIX_TEMPLATES"
@@ -210,6 +212,7 @@ const props = defineProps<{
     cliTargetMap: string;
     isSaving: boolean;
     loadFailed: boolean;
+    forwardedServos: number[];
 }>();
 const emit = defineEmits<{ "update:rules": [rules: ServoRule[]] }>();
 const { t } = useTranslation();
@@ -294,7 +297,7 @@ async function copyPreset() {
 }
 
 function addTemplate(template: ServoMixTemplate) {
-    const plan = planServoMixTemplate(props.rules, template);
+    const plan = planServoMixTemplate(props.rules, template, props.forwardedServos);
     if (plan.ok) {
         setRules([...props.rules, ...plan.rules]);
     } else {

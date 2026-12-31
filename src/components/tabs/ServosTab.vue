@@ -121,6 +121,7 @@
                     :cli-target-map="cliTargetMap"
                     :is-saving="isSaving"
                     :load-failed="mixerLoadFailed"
+                    :forwarded-servos="forwardedServos"
                     @update:rules="onMixRuleChange"
                 />
 
@@ -196,6 +197,7 @@ import { useServosSave } from "@/composables/servos/useServosSave";
 import { clamp } from "@/js/utils/common";
 import {
     activeServoMixRules,
+    forwardedServoTargets,
     servoMixRulesToSave,
     pwmSlotToServoIndex,
     servoLayoutOptions,
@@ -278,6 +280,9 @@ const cliTargetMap = computed(() =>
         .map((item) => `${t("servosMixerOutputServo", { index: (item.slot ?? 0) + 1 })} = ${item.target}`)
         .join(", "),
 );
+
+// Save sends the staged forwarding edits together with the rules.
+const forwardedServos = computed(() => forwardedServoTargets(servoConfigs));
 
 function onMixRuleChange(rules: ServoRule[]) {
     servoMixRules.value = rules;

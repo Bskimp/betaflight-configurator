@@ -3365,13 +3365,19 @@
         "message": "Adding this template would exceed the limit of {{max}} rules."
     },
     "servosMixerTemplateNoFreeOutputs": {
-        "message": "Free airplane outputs required: {{needed}}. Available: {{free}}."
+        "message": "Free outputs required from Servo 1 to Servo 6: {{needed}}. Available: {{free}}."
     },
     "servosMixerFromAirplane": {
         "message": "Same as Airplane"
     },
     "servosMixerFromTri": {
         "message": "Same as Tricopter"
+    },
+    "servosMixerFromAirplaneHelp": {
+        "message": "Available when the rule list is empty. Copies the Airplane rules except the throttle servo (Servo 6). If you use a throttle servo, add a STABILIZED_THROTTLE rule for it."
+    },
+    "servosMixerFromTriHelp": {
+        "message": "Available when the rule list is empty."
     },
     "servosMixerOutputServo": {
         "message": "Servo {{index}}"
