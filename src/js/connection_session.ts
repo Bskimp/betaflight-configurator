@@ -138,7 +138,9 @@ function snapshotRebootTarget(): RebootTarget {
     const connectedTo = useConnectionStore().connectedTo;
     return {
         address: connectedTo ?? devicesStore.resolvedSelection(),
-        device: Discovery.describeDevice(connectedTo ?? devicesStore.selected),
+        device:
+            Discovery.describeDevice(connectedTo ?? devicesStore.selected) ??
+            (connectedTo ? getConnectionState().deviceAtOpen : null),
     };
 }
 
@@ -467,6 +469,8 @@ function beginConnect(address: ConnectableAddress, automatic: boolean) {
 
     console.log(`${logHead} Connecting to: ${describeAddress(address)}`);
     connectionStore.connectingTo = address;
+    // Discovery can replace the port in the list while the link is still open.
+    state.deviceAtOpen = Discovery.describeDevice(address);
 
     // lock the device picker while we are connecting / connected
     useDevicesStore().setPickerDisabled(true);
