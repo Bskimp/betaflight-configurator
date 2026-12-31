@@ -1245,6 +1245,35 @@ describe("connection_session reboot target — recorded when the reboot starts",
         expect(useConnectionStore().connectingTo).toEqual({ type: "serial", id: "serial_5" });
     });
 
+    it.each([
+        ["keeps the original descriptor for an unlisted retry", null],
+        ["prefers the current descriptor for a listed retry", { path: "COM3", vendorId: 4292, productId: 60000 }],
+    ] as const)("%s on the next CLI save", (_name, listed) => {
+        const address = { type: "serial", id: "COM3" } as const;
+        useDevicesStore().selected = address;
+        useDevicesStore().autoConnect = true;
+        establishConnection();
+        const state = getConnectionState();
+        const first = prepareRebootReconnect();
+        const original = state.rebootTarget?.device;
+        expect(original?.path).toBe(address.id);
+        serialHandlers.disconnect({ detail: true });
+
+        vi.mocked(Discovery.describeDevice).mockReturnValueOnce(listed);
+        first.schedule();
+        vi.advanceTimersByTime(3000);
+        expect(useConnectionStore().connectingTo).toEqual(address);
+        serialHandlers.connect({ detail: true });
+        useConnectionStore().connectionValid = true;
+        vi.advanceTimersByTime(1000);
+        expect(state.isRebootWindowOpen).toBe(false);
+
+        vi.mocked(Discovery.describeDevice).mockReturnValueOnce(null);
+        const second = prepareRebootReconnect();
+        expect(state.rebootTarget?.device).toEqual(listed ?? original);
+        second.cancel();
+    });
+
     // A CLI save closes the port before the reconnect cycle starts. The close clears the connected
     // address, and a device event can move the selection to a fallback in that gap.
     it("keeps the target that a CLI save recorded before the port closed", () => {
