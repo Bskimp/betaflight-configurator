@@ -470,7 +470,7 @@ function beginConnect(address: ConnectableAddress, automatic: boolean) {
     console.log(`${logHead} Connecting to: ${describeAddress(address)}`);
     connectionStore.connectingTo = address;
     // Discovery can replace the port in the list while the link is still open.
-    state.deviceAtOpen = Discovery.describeDevice(address);
+    state.recordDevice(Discovery.describeDevice(address));
 
     // lock the device picker while we are connecting / connected
     useDevicesStore().setPickerDisabled(true);
