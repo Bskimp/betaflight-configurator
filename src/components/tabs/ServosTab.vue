@@ -303,6 +303,20 @@
                     </template>
                 </UiBox>
 
+                <UiBox v-if="pinWriteFailed" type="error" highlight>
+                    <p role="alert">{{ $t("servosPinsFailed") }}</p>
+                </UiBox>
+                <ServoPinAssignment
+                    v-else-if="pinModel"
+                    v-model="pinState"
+                    :model="pinModel"
+                    :motor-count="fcStore.motorConfig.motor_count"
+                    :driven-servos="outputItems.filter((item) => item.slot != null).length"
+                    :pins-dirty="pinsDirty"
+                    :is-saving="isSaving"
+                />
+                <p v-else-if="pinsUnavailable" class="text-xs text-muted">{{ $t("servosPinsUnavailable") }}</p>
+
                 <!-- Servo visualization bars, one per physical output, showing the
                      firmware servo that output carries on the active mixer. -->
                 <UiBox :title="$t('servosText')" type="neutral" collapsible>
@@ -351,8 +365,8 @@
         <!-- Save button toolbar -->
         <div v-if="isSupported" class="content_toolbar toolbar_fixed_bottom">
             <UButton
-                :label="$t('save')"
-                :disabled="(!configHasChanged && !mixerDirty) || rulesUnknown"
+                :label="$t(pinsDirty ? 'saveAndReboot' : 'save')"
+                :disabled="(!configHasChanged && !mixerDirty && !pinsDirty) || rulesUnknown || pinWriteFailed"
                 :loading="isSaving"
                 @click="saveServoConfig"
             />
@@ -365,6 +379,8 @@ import { ref, reactive, computed, onMounted, nextTick } from "vue";
 import BaseTab from "./BaseTab.vue";
 import WikiButton from "@/components/elements/WikiButton.vue";
 import HelpIcon from "@/components/elements/HelpIcon.vue";
+import ServoPinAssignment from "./servos/ServoPinAssignment.vue";
+import { useServoPins } from "@/composables/servos/useServoPins";
 import UiBox from "@/components/elements/UiBox.vue";
 import { useTranslation } from "i18next-vue";
 import { useFlightControllerStore } from "@/stores/fc";
@@ -414,6 +430,7 @@ const mixerDirty = ref(false);
 const mixerLoadFailed = ref(false);
 
 const { addTimeout } = useTimeout();
+const { pinModel, pinState, pinsDirty, pinsUnavailable, pinWriteFailed, loadPins, savePins } = useServoPins();
 const { loadServoConfigs, startPolling } = useServosData();
 const {
     updateServos,
@@ -625,7 +642,7 @@ function updateServoData() {
 }
 
 function saveServoConfig() {
-    if (rulesUnknown.value) {
+    if (rulesUnknown.value || pinWriteFailed.value) {
         return;
     }
     // Validate edited rules before any configuration is sent.
@@ -634,7 +651,7 @@ function saveServoConfig() {
         gui_log(t("servosMixerRulesInvalid", { rules: mixerSave.invalid.map((i) => i + 1).join(", ") }));
         return;
     }
-    return persistServoConfig(mixerSave ? mixerSave.rules : null);
+    return persistServoConfig(mixerSave?.rules ?? null, savePins.value);
 }
 
 async function loadServoData() {
@@ -646,6 +663,9 @@ async function loadServoData() {
     try {
         await loadServoConfigs();
         initializeUI();
+        if (isSupported.value) {
+            await loadPins();
+        }
     } catch (e) {
         console.error("Failed to load servo configs", e);
         isSupported.value = false;

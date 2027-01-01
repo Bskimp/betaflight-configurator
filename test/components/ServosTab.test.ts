@@ -22,6 +22,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, shallowMount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
+import ServoPinAssignment from "../../src/components/tabs/servos/ServoPinAssignment.vue";
+import { isMspCliSupported, saveAndReconnect, send } from "../../src/composables/useMspCliSession";
 import ServosTab from "../../src/components/tabs/ServosTab.vue";
 import { useFlightControllerStore } from "../../src/stores/fc";
 import * as timers from "../../src/js/timers";
@@ -44,6 +46,12 @@ vi.mock("../../src/js/msp/MSPHelper", () => ({
     mspHelper: { sendServoConfigurations: vi.fn(), sendServoMixRules: vi.fn() },
 }));
 vi.mock("../../src/composables/useReboot", () => ({ useReboot: () => ({ saveToEeprom: saveToEepromMock }) }));
+vi.mock("../../src/composables/useMspCliSession", () => ({
+    isMspCliSupported: vi.fn(),
+    send: vi.fn(),
+    findCliError: (lines: string[]) => lines.find((line) => line.startsWith("###ERROR")),
+    saveAndReconnect: vi.fn(),
+}));
 vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (key: string) => key } }));
 vi.mock("i18next-vue", () => ({
     useTranslation: () => ({
@@ -65,6 +73,7 @@ interface ServosVm {
     servoConfigRows: { label: string }[];
     servoMixRules: { rate: number }[];
     onMixRuleChange: () => void;
+    addServoMixRule: () => void;
     saveServoConfig: () => Promise<void>;
     onServoChange: () => void;
 }
@@ -72,6 +81,7 @@ interface ServosVm {
 function mountTab() {
     return shallowMount(ServosTab, {
         global: {
+            stubs: { ServoPinAssignment: false },
             renderStubDefaultSlot: true,
             mocks: { $t: (key: string, params?: object) => (params ? `${key} ${JSON.stringify(params)}` : key) },
         },
@@ -164,6 +174,142 @@ describe("Servos MSP wiring", () => {
         expect(wrapper.get('input[type="checkbox"]').attributes("aria-label")).toBe(
             'servosForwardChannel {"channel":1,"servo":1}',
         );
+    });
+
+    describe("motor and servo pins", () => {
+        const panel = () => wrapper.getComponent(ServoPinAssignment);
+        const firstPin = () => panel().getComponent({ name: "Select" });
+        async function loadBoard() {
+            wrapper.unmount();
+            fcStore.mixerConfig.mixer = MIXER_IDS.CUSTOM_AIRPLANE;
+            vi.mocked(isMspCliSupported).mockReturnValue(true);
+            const replies: Record<string, string[]> = {
+                resource: ["resource SERVO 1 B00", "resource SERVO 2 B01"],
+                timer: ["timer B00 AF2", "# pin B00: TIM3 CH3 (AF2)", "timer B01 AF2", "# pin B01: TIM3 CH4 (AF2)"],
+                "timer B00 list": ["# AF2: TIM3 CH3"],
+                "timer B01 list": ["# AF2: TIM3 CH4"],
+            };
+            vi.mocked(send).mockImplementation(async (line) => replies[line] ?? []);
+            wrapper = mountTab();
+            await flushPromises();
+        }
+
+        it("stages a move, locks the pins and saves rules and pins with a single reboot", async () => {
+            await loadBoard();
+            expect(vi.mocked(send).mock.calls.map(([line]) => line)).toEqual([
+                "resource",
+                "timer",
+                "dma",
+                "diff hardware defaults",
+                "timer B00 list",
+                "timer B01 list",
+            ]);
+            vi.mocked(send).mockClear();
+            firstPin().vm.$emit("update:modelValue", "B01");
+            vm().addServoMixRule();
+            await flushPromises();
+            expect(wrapper.get('[label="saveAndReboot"]').attributes("disabled")).toBe("false");
+            expect(send).not.toHaveBeenCalled();
+            let finish!: () => void;
+            vi.mocked(mspHelper.sendServoMixRules).mockReturnValueOnce(
+                new Promise<void>((resolve) => (finish = resolve)),
+            );
+            vi.mocked(saveAndReconnect).mockResolvedValue({ ok: true, error: null });
+            const saving = vm().saveServoConfig();
+            await flushPromises();
+            expect(mspHelper.sendServoMixRules).toHaveBeenCalledOnce();
+            expect(firstPin().attributes("disabled")).toBe("true");
+            expect(send).not.toHaveBeenCalled();
+            finish();
+            await saving;
+            expect(vi.mocked(send).mock.calls.map(([line]) => line)).toEqual([
+                "resource SERVO 1 NONE",
+                "resource SERVO 2 NONE",
+                "resource SERVO 1 B01",
+            ]);
+            expect(saveAndReconnect).toHaveBeenCalledOnce();
+            expect(saveToEepromMock).not.toHaveBeenCalled();
+            expect(vm().mixerDirty).toBe(false);
+        });
+
+        it("uses EEPROM without rebooting after undoing a pin edit", async () => {
+            await loadBoard();
+            firstPin().vm.$emit("update:modelValue", "NONE");
+            await flushPromises();
+            firstPin().vm.$emit("update:modelValue", "B00");
+            vm().servoConfigs[0].min = 1100;
+            await flushPromises();
+            vi.mocked(send).mockClear();
+            await vm().saveServoConfig();
+            expect(send).not.toHaveBeenCalled();
+            expect(saveAndReconnect).not.toHaveBeenCalled();
+            expect(saveToEepromMock).toHaveBeenCalledOnce();
+        });
+
+        it("leaves the pin move staged without writing it when the FC rejects a servo setting", async () => {
+            await loadBoard();
+            const log = vi.spyOn(console, "error").mockImplementation(() => {});
+            firstPin().vm.$emit("update:modelValue", "B01");
+            vm().servoConfigs[0].middle = 1400;
+            vi.mocked(send).mockClear();
+            vi.mocked(mspHelper.sendServoConfigurations).mockRejectedValueOnce(
+                new MspError("FC rejected servo 1 configuration", MSPCodes.MSP_SET_SERVO_CONFIGURATION),
+            );
+
+            await vm().saveServoConfig();
+            await flushPromises();
+
+            expect(send).not.toHaveBeenCalled();
+            expect(saveAndReconnect).not.toHaveBeenCalled();
+            expect(saveToEepromMock).not.toHaveBeenCalled();
+            expect(firstPin().props("modelValue")).toBe("B01");
+            expect(vm().configHasChanged).toBe(true);
+            log.mockRestore();
+        });
+
+        it("stops on a refused assignment and prevents persisting a partial move", async () => {
+            await loadBoard();
+            const log = vi.spyOn(console, "error").mockImplementation(() => {});
+            firstPin().vm.$emit("update:modelValue", "B01");
+            await flushPromises();
+            vi.mocked(send).mockClear().mockResolvedValueOnce([]).mockResolvedValueOnce(["###ERROR: invalid resource"]);
+            await vm().saveServoConfig();
+            await flushPromises();
+            expect(wrapper.get('[role="alert"]').text()).toContain("servosPinsFailed");
+            await vm().saveServoConfig();
+            expect(send).toHaveBeenCalledTimes(2);
+            expect(saveAndReconnect).not.toHaveBeenCalled();
+            expect(saveToEepromMock).not.toHaveBeenCalled();
+            log.mockRestore();
+        });
+
+        it("keeps servo edits dirty if the CLI refuses the final save", async () => {
+            await loadBoard();
+            const log = vi.spyOn(console, "error").mockImplementation(() => {});
+            vm().servoConfigs[0].min = 1100;
+            firstPin().vm.$emit("update:modelValue", "NONE");
+            await flushPromises();
+            vi.mocked(saveAndReconnect).mockResolvedValue({ ok: false, error: new Error("Save refused") });
+            await vm().saveServoConfig();
+            await flushPromises();
+            expect(saveAndReconnect).toHaveBeenCalledOnce();
+            expect(saveToEepromMock).not.toHaveBeenCalled();
+            expect(vm().configHasChanged).toBe(true);
+            expect(wrapper.get('[role="alert"]').text()).toContain("servosPinsFailed");
+            log.mockRestore();
+        });
+
+        it("keeps normal saves available after a failed pin read", async () => {
+            const log = vi.spyOn(console, "error").mockImplementation(() => {});
+            vi.mocked(send).mockRejectedValueOnce(new Error("timeout"));
+            await loadBoard();
+            expect(wrapper.text()).toContain("servosPinsUnavailable");
+            expect(wrapper.findComponent(ServoPinAssignment).exists()).toBe(false);
+            vm().servoConfigs[0].min = 1100;
+            await vm().saveServoConfig();
+            expect(saveToEepromMock).toHaveBeenCalledOnce();
+            log.mockRestore();
+        });
     });
 
     describe("saving custom mixer rules", () => {

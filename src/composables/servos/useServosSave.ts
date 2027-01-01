@@ -51,7 +51,7 @@ export function useServosSave(marshalServoConfigs: () => void, markClean: () => 
      * Persist the servo config, and the servo mixer rules when `mixerRules` is given
      * (every rule slot, so removed rules are cleared).
      */
-    const saveServoConfig = (mixerRules: ServoRule[] | null = null) =>
+    const saveServoConfig = (mixerRules: ServoRule[] | null = null, persist = saveToEeprom) =>
         runSave(async () => {
             marshalServoConfigs();
             await mspHelper.sendServoConfigurations();
@@ -59,9 +59,7 @@ export function useServosSave(marshalServoConfigs: () => void, markClean: () => 
                 useFlightControllerStore().servoRules = mixerRules;
                 await mspHelper.sendServoMixRules();
             }
-            await saveToEeprom();
-            // saveToEeprom() already emits the shared "EEPROM saved" toast; servosEepromSave
-            // resolved to the same string, so it's dropped here to avoid a duplicate.
+            await persist();
             markClean();
         });
 

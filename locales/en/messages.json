@@ -3304,6 +3304,48 @@
     "servosMixerCliHint": {
         "message": "In the CLI, the smix command uses firmware servo numbers instead: {{map}}."
     },
+    "servosPinsTitle": {
+        "message": "Motor and Servo Pins"
+    },
+    "servosPinsDesc": {
+        "message": "Choose which pad drives each motor and servo. Each output needs its own timer channel. Use separate timers for motors and servos. Selecting a pad assigned to another output sets that output to None."
+    },
+    "servosPinsMotors": {
+        "message": "Motors"
+    },
+    "servosPinsServos": {
+        "message": "Servos"
+    },
+    "servosPinMotor": {
+        "message": "Motor {{index}}"
+    },
+    "servosPinAltTimer": {
+        "message": "alternate timer"
+    },
+    "servosPinNoTimer": {
+        "message": "no working timer"
+    },
+    "servosPinNone": {
+        "message": "None"
+    },
+    "servosPinMovesFrom": {
+        "message": "moves from {{name}}"
+    },
+    "servosPinTimerShare": {
+        "message": "shares TIM{{timer}} with {{name}} on {{pad}}"
+    },
+    "servosPinChannelConflict": {
+        "message": "same timer channel as {{name}} on {{pad}} (TIM{{timer}} CH{{channel}})"
+    },
+    "servosPinsRebootNote": {
+        "message": "Saving pin changes restarts the flight controller."
+    },
+    "servosPinsUnavailable": {
+        "message": "Could not read motor and servo pins. Check that the flight controller supports the MSP CLI commands."
+    },
+    "servosPinsFailed": {
+        "message": "Pin changes may be incomplete. Power cycle the flight controller before saving again, then check the pin assignments."
+    },
     "servosMixerOutputServo": {
         "message": "Servo {{index}}"
     },
